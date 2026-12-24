@@ -64,6 +64,9 @@ Why power the ESP from the dryer:
 No Wi-Fi port on your dryer? Use a USB charger – but remember the whole ESP is at the dryer's GND potential:
 put it in an insulated box and never connect that USB cable to a PC.
 
+![Entities in Home Assistant](docs/ha-entities.png)
+*What you get in Home Assistant – real entities from my installation (entity names in Czech).*
+
 ## Protocol
 * 9600 **8E1, inverted**, frame `C9 <dest> <src> <len> <data…> <XOR of all bytes>`, ACK `98 xx xx`, heartbeat `5F 03` every 3 s
 * addresses: 0x22 main board, 0x2A panel, 0x30 motor module
@@ -94,7 +97,7 @@ put it in an insulated box and never connect that USB cable to a PC.
 * [wattrouter-eco-usb-reader](https://github.com/HonzaZerak/wattrouter-eco-usb-reader) – WATTrouter ECO – USB read-only reader
 * [well-level-modbus-esphome](https://github.com/HonzaZerak/well-level-modbus-esphome) – Well water level & volume (RS485 Modbus)
 * [robot-vacuum-door-servo-esphome](https://github.com/HonzaZerak/robot-vacuum-door-servo-esphome) – Servo door for a robot vacuum house
-* [electricity-water-meter-esphome](https://github.com/HonzaZerak/electricity-water-meter-esphome) – Smart electricity meter (DLMS RS485) + water meter
+* [electricity-meter-dlms-esphome](https://github.com/HonzaZerak/electricity-meter-dlms-esphome) – Smart electricity meter EG.D (DLMS RS485, RJ-12)
 
 ## Author
 
