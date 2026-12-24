@@ -76,6 +76,16 @@ put it in an insulated box and never connect that USB cable to a PC.
 * `50 03 …` program settings from the panel
 * Full notes (Czech): [docs/PROTOCOL_cs.md](docs/PROTOCOL_cs.md). Credits/inspiration: agocsdaniel/esphome_electrolux_macs.
 
+## Code
+The complete ESPHome firmware is in **[`aeg-dryer-macs.yaml`](aeg-dryer-macs.yaml)**.
+
+1. In the ESPHome Device Builder (Home Assistant add-on) create a new device and replace its YAML with the content of `aeg-dryer-macs.yaml`
+   (or copy the file into your `esphome/` folder).
+2. Add these keys to your ESPHome `secrets.yaml`: `wifi_ssid`, `wifi_password`, `api_encryption_key`, `ap_password`
+   (only the ones the YAML uses – look for `!secret`).
+3. Adjust the pins / sensor addresses marked in the comments, then **Install** (first time over USB, later over Wi-Fi).
+4. Home Assistant discovers the device automatically (ESPHome integration).
+
 ## ⚠️ Safety & disclaimer
 
 * **The dryer's low-voltage GND is tied to mains NEUTRAL – the electronics are NOT isolated.** On my unit an RCD tripped
