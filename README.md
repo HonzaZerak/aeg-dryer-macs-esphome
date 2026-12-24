@@ -29,6 +29,18 @@ Connector at the panel (6 positions, from the left): 1 = 14.6 V · 2 = 5 V · **
 * Opening the appliance voids the warranty. **You do this at your own risk.**
 * Not affiliated with the manufacturer; brand names are used only to describe compatibility.
 
+## More projects by ZetorX
+
+* [bosch-oven-dbus-esphome](https://github.com/HonzaZerak/bosch-oven-dbus-esphome) – Bosch Serie 8 oven without Home Connect – BSH D-Bus 2 decoded
+* [samsung-washer-ww90ta-esphome](https://github.com/HonzaZerak/samsung-washer-ww90ta-esphome) – Samsung WW90TA washer – panel line sniffer
+* [acer-projector-rs232-esphome](https://github.com/HonzaZerak/acer-projector-rs232-esphome) – Acer projector – RS232 control & lamp hours
+* [opentherm-boiler-esphome](https://github.com/HonzaZerak/opentherm-boiler-esphome) – OpenTherm gas boiler control (DIYLESS shield)
+* [gas-meter-pump-monitor-esphome](https://github.com/HonzaZerak/gas-meter-pump-monitor-esphome) – Gas meter counter in flash + Grundfos UPM3 pump monitor
+* [tigo-rs485-sniffer-esphome](https://github.com/HonzaZerak/tigo-rs485-sniffer-esphome) – Tigo CCA/TAP RS485 sniffer + TCP bridge
+* [wattrouter-eco-usb-reader](https://github.com/HonzaZerak/wattrouter-eco-usb-reader) – WATTrouter ECO – USB read-only reader
+* [well-level-modbus-esphome](https://github.com/HonzaZerak/well-level-modbus-esphome) – Well water level & volume (RS485 Modbus)
+* [robot-vacuum-door-servo-esphome](https://github.com/HonzaZerak/robot-vacuum-door-servo-esphome) – Servo door for a robot vacuum house
+
 ## Author
 
 **ZetorX** – ☕ [ko-fi.com/honza26255](https://ko-fi.com/honza26255)
