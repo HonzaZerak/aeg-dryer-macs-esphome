@@ -1,0 +1,497 @@
+# Sušička AEG T6DBG28SC (deska EDR16H30HA) – POUZE ODPOSLECH vnitřní sběrnice MACS (panel <-> hlavní deska)
+# Do sušičky se NIC neposílá (UART jen RX).
+#
+# Zapojení (vše s vytaženou zástrčkou):
+#   Konektor MACS u panelu (6 pozic, zleva): 1 = 14,6 V | 2 = 5 V | 3 = DATA | 4 = GND | 5 = prázdná | 6 = 9 V
+#   poz.3 DATA -> 10k -> uzel ; uzel -> D7 (GPIO13) ; uzel -> 10k -> 10k -> G     (D5 už se nepoužívá)
+#   poz.4 GND  -> G
+#   Napájení z portu Wi-Fi modulu: pin 1 GND -> G, pin 2 +5 V -> VIN (USB pak nezapojovat!)
+#   Poz. 1, 2, 6 NIKDY nepřipojovat.
+#
+# Protokol (rozluštěno 21.12.2026): 9600 8E1, invertovaně, rámec C9 <cíl> <zdroj> <délka> <data…> <XOR všech bajtů>
+#   adresy: 0x22 hlavní deska, 0x2A panel, 0x30 motor/kompresor
+#   panel -> deska  50 03 [stupeň] 00 [volby] [pomačkání] 00 [odložený start × 30 min] 80 [program] 00
+#   deska -> panel  52 03 [stav] [?] 00 [fáze] 00 00 [příznaky, bit 02 = dvířka] 40 00
+#   deska -> panel  56 03 00 [min hi] [min lo]   = zbývající čas (FFFF = nic)
+#   deska -> panel  56 03 01 HH LL                = do odloženého startu (×10 s), každou minutu
+#   deska -> panel  56 03 04 00 00 [kg*10]       = max. náplň programu
+#   heartbeat       5F 03 (každé 3 s, jen když je sušička zapnutá)
+
+esphome:
+  name: aeg-dryer-macs
+  friendly_name: AEG Dryer
+
+esp8266:
+  board: nodemcuv2
+
+logger:
+  baud_rate: 0
+  level: DEBUG
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "AEG-Dryer-Fallback"
+
+captive_portal:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+
+time:
+  - platform: homeassistant
+    id: hatime
+
+globals:
+  - { id: rx, type: "std::vector<uint8_t>" }
+  - { id: bajtu, type: uint32_t, initial_value: "0" }
+  - { id: bajtu_min, type: uint32_t, initial_value: "0" }
+  - { id: posledni_ms, type: uint32_t, initial_value: "0" }
+  - { id: stav_kod, type: int, initial_value: "-1" }
+  - { id: celkem_min, type: int, initial_value: "0" }
+  - { id: spusteni_ts, type: uint32_t, initial_value: "0" }
+  - { id: delka_min, type: int, restore_value: true, initial_value: "0" }
+  - { id: posl_min, type: int, initial_value: "-1" }
+  - { id: nast_ulozene, type: uint32_t, restore_value: true, initial_value: "0" }
+  - { id: nastaveni_ms, type: uint32_t, initial_value: "0" }
+
+uart:
+  - id: macs
+    rx_pin: { number: GPIO13, inverted: true }
+    baud_rate: 9600
+    parity: EVEN
+    rx_buffer_size: 512
+
+script:
+  - id: prepocti_konec
+    mode: queued
+    then:
+      - lambda: |-
+          auto now = id(hatime).now();
+          std::string txt = "-";
+          int m = id(zbyva).has_state() ? (int) id(zbyva).state : 0;
+          if (m <= 0 && id(stav_kod) == 0x08) m = id(delka_min);  // po restartu ESP během odpočtu
+          uint32_t end = 0;
+          if (now.is_valid() && m > 0) {
+            if (id(stav_kod) == 0x08 && id(spusteni_ts)) end = id(spusteni_ts) + m * 60;
+            else if (id(stav_kod) == 0x02 || id(stav_kod) == 0x04) end = now.timestamp + m * 60;
+          }
+          if (end) {
+            ESPTime t = ESPTime::from_epoch_local(end);
+            txt = (t.day_of_month == now.day_of_month) ? t.strftime("%H:%M") : t.strftime("%d.%m. %H:%M");
+          }
+          if (id(konec).state != txt) id(konec).publish_state(txt);
+
+interval:
+  - interval: 10ms
+    then:
+      - lambda: |-
+          auto zpracuj = [&](const std::vector<uint8_t> &f) {
+            // f = celý rámec vč. C9 a XOR; data začínají na f[4]
+            const uint8_t dst = f[1], src = f[2], len = f[3];
+            const uint8_t *d = &f[4];
+            id(posledni_ms) = millis();
+            auto hex = [&](void) {
+              std::string s; char t[4];
+              for (size_t i = 0; i < f.size(); i++) { snprintf(t, sizeof(t), "%02X ", f[i]); s += t; }
+              return s;
+            };
+            // provoz s motorem (0x30) a heartbeat jen do verbose logu
+            if (dst == 0x30 || src == 0x30 || dst == 0x00 || (len == 2 && d[0] == 0x5F)) {
+              ESP_LOGV("macs", "%s", hex().c_str());
+              return;
+            }
+            ESP_LOGD("macs", "%02X->%02X %s", src, dst, hex().c_str());
+
+            // ---- nastavení z panelu ----
+            if (src == 0x2A && dst == 0x22 && len == 0x0B && d[0] == 0x50 && d[1] == 0x03) {
+              id(nastaveni_raw).publish_state(hex());
+            id(nastaveni_ms) = millis();
+            {  // zapamatovat nastavení (stupeň, volby, pomačkání, program) přes restart ESP
+              uint32_t n = d[2] | (d[4] << 8) | (d[5] << 16) | ((uint32_t) d[9] << 24);
+              if (n != id(nast_ulozene)) id(nast_ulozene) = n;
+            }
+              std::string p;
+              switch (d[9]) {
+                case 0x01: p = "Bavlna Eco"; break;
+                case 0x02: p = "Bavlna"; break;
+                case 0x03: p = "Syntetika"; break;
+                case 0x04: p = "Mix"; break;
+                case 0x05: p = "Velmi jemné"; break;
+                case 0x06: p = "Snadné žehlení"; break;
+                case 0x07: p = "Ložní prádlo"; break;
+                case 0x08: p = "Přikrývka"; break;
+                case 0x09: p = "Jeans"; break;
+                case 0x0A: p = "Sportovní"; break;
+                default: { char t[16]; snprintf(t, sizeof(t), "Program %u", d[9]); p = t; }
+              }
+              if (id(program).state != p) id(program).publish_state(p);
+              std::string st;
+              switch (d[2]) {
+                case 0x03: st = "K žehlení"; break;
+                case 0x04: st = "Mírně suché"; break;
+                case 0x05: st = "Do skříně"; break;
+                case 0x06: st = "Do skříně +"; break;
+                case 0x07: st = "Extra suché"; break;
+                default: { char t[16]; snprintf(t, sizeof(t), "Stupeň %u", d[2]); st = t; }
+              }
+              if (id(stupen).state != st) id(stupen).publish_state(st);
+              id(citlivy).publish_state(d[4] & 0x01);
+              id(velmi_jemne).publish_state(d[4] & 0x02);
+              std::string pm;
+              switch (d[5]) {
+                case 0x00: pm = "Ne"; break;
+                case 0x01: pm = "Standardní"; break;
+                case 0x03: pm = "+60 min"; break;
+                case 0x04: pm = "+90 min"; break;
+                default: { char t[16]; snprintf(t, sizeof(t), "Kód %u", d[5]); pm = t; }
+              }
+              if (id(pomackani).state != pm) id(pomackani).publish_state(pm);
+            std::string od = "Ne";
+            if (d[7]) {  // v půlhodinách
+              int m = d[7] * 30; char t[16];
+              if (m >= 60) snprintf(t, sizeof(t), "%d:%02d h", m / 60, m % 60); else snprintf(t, sizeof(t), "%d min", m);
+              od = t;
+            }
+            if (!d[7] && id(stav_kod) != 0x08 && id(spusteni_ts)) { id(spusteni_ts) = 0; id(spusteni).publish_state("-"); }
+            if (id(odlozeny).state != od) id(odlozeny).publish_state(od);
+              return;
+            }
+
+            // ---- stav stroje z hlavní desky ----
+            if (src == 0x22 && dst == 0x2A && len == 0x0B && d[0] == 0x52 && d[1] == 0x03) {
+              id(stav_raw).publish_state(hex());
+              int s = d[2];
+              std::string st;
+              switch (s) {
+                case 0x01: st = "Výběr programu"; break;
+                case 0x02: st = "Suší"; break;
+                case 0x03: st = "Hotovo"; break;
+                case 0x04: st = "Pauza"; break;
+              case 0x08: st = "Odložený start"; break;
+                case 0x09: st = "Odložený start – pauza"; break;
+                case 0x0B: st = "Přerušeno"; break;
+                default: { char t[16]; snprintf(t, sizeof(t), "Stav %u", s); st = t; }
+              }
+              if (id(stav).state != st) id(stav).publish_state(st);
+              std::string fa;
+              if (s == 0x02 || s == 0x04) {
+                // d[3] = fáze (dle EDR10 a ověřeno 21.12.: 01 ohřev/sušení, 02 chlazení, 04 proti pomačkání)
+                switch (d[3]) {
+                  case 0x00: case 0x01: fa = "Sušení"; break;
+                  case 0x02: fa = "Chlazení"; break;
+                  case 0x04: fa = "Proti pomačkání"; break;
+                  default: { char t[16]; snprintf(t, sizeof(t), "Fáze %u", d[3]); fa = t; }
+                }
+              } else if (s == 0x03) fa = "Hotovo";
+              else fa = "-";
+              if (id(faze).state != fa) id(faze).publish_state(fa);
+              // d[5] = dosažená suchost prádla podle čidel (stejná stupnice jako nastavený stupeň)
+              {
+                std::string su;
+                switch (d[5]) {
+                  case 0x00: su = (s == 0x02 || s == 0x04) ? "Mokré" : "-"; break;
+                  case 0x01: su = "Vlhké"; break;
+                  case 0x02: su = "Mírně vlhké"; break;
+                  case 0x03: su = "K žehlení"; break;
+                  case 0x04: su = "Mírně suché"; break;
+                  case 0x05: su = "Do skříně"; break;
+                  case 0x06: su = "Do skříně +"; break;
+                  case 0x07: su = "Extra suché"; break;
+                  default: { char t[16]; snprintf(t, sizeof(t), "Úroveň %u", d[5]); su = t; }
+                }
+                if (id(suchost).state != su) id(suchost).publish_state(su);
+              }
+              id(dvirka).publish_state(d[8] & 0x02);
+              // d[7] = „nutné čištění“ (ověřeno 21.12. 14:07: konec Přikrývky = 05 = filtr + nádobka): 01 filtr, 02 kondenzátor, 04 nádobka
+              // plná nádobka během programu (21.12. 14:29): deska sama přejde do pauzy, d[6] = 01, d[9] 40 -> 00
+              bool plna = (s == 0x04) && (d[6] & 0x01);
+              id(nadobka).publish_state((d[7] & 0x04) || plna);
+              {
+                std::string v;
+                auto pridej = [&](const char *t) { if (!v.empty()) v += ", "; v += t; };
+                if (plna) pridej("Plná nádobka – sušička zastavena");
+                else if (d[7] & 0x04) pridej("Vylít nádobku");
+                if (d[6] & ~0x01) { char t[24]; snprintf(t, sizeof(t), "d6 0x%02X", d[6]); pridej(t); }
+                if (d[7] & 0x01) pridej("Vyčistit filtr");
+                if (d[7] & 0x02) pridej("Zkontrolovat kondenzátor");
+                if (d[7] & 0xF8) { char t[24]; snprintf(t, sizeof(t), "bit 0x%02X", d[7] & 0xF8); pridej(t); }
+                if (d[8] & ~0x03) { char t[24]; snprintf(t, sizeof(t), "b 0x%02X", d[8]); pridej(t); }
+                if (v.empty()) v = "Žádná";
+                if (id(vystraha).state != v) id(vystraha).publish_state(v);
+              }
+              if (s == 0x02 && id(stav_kod) != 0x02 && id(stav_kod) != 0x04) { id(celkem_min) = 0; if (id(spusteni_ts)) { id(spusteni_ts) = 0; id(spusteni).publish_state("-"); } }  // nový start
+              if (s == 0x03 && (!id(hotovo_proc).has_state() || id(hotovo_proc).state != 100)) id(hotovo_proc).publish_state(100);
+              if (s == 0x01) { id(celkem_min) = 0; if (!id(hotovo_proc).has_state() || id(hotovo_proc).state != 0) id(hotovo_proc).publish_state(0); }
+              id(stav_kod) = s; id(prepocti_konec).execute();
+              return;
+            }
+
+            // ---- alarm / chybový kód (u pračky Electrolux: 57 00 [aktuální] [poslední] 00 00) ----
+            if (src == 0x22 && d[0] == 0x57) {
+              ESP_LOGW("macs", "ALARM 0x57: %s", hex().c_str());
+              id(chyba_raw).publish_state(hex());
+              std::string ch = "Žádná";
+              if (len >= 3 && d[2] != 0x00) { char t[24]; snprintf(t, sizeof(t), "Kód 0x%02X", d[2]); ch = t; }
+              if (id(chyba).state != ch) id(chyba).publish_state(ch);
+              return;
+            }
+            // ---- neznámé typy zpráv – uložit pro pozdější rozluštění ----
+            if (d[0] != 0x50 && d[0] != 0x51 && d[0] != 0x52 && d[0] != 0x55 && d[0] != 0x56 && d[0] != 0x5F &&
+                d[0] != 0x10 && d[0] != 0x11) {
+              ESP_LOGW("macs", "NEZNÁMÁ zpráva: %s", hex().c_str());
+              id(neznama).publish_state(hex());
+            }
+            // ---- zbývající čas / max. náplň ----
+            if (src == 0x22 && dst == 0x2A && d[0] == 0x56 && d[1] == 0x03 && len >= 5) {
+              if (d[2] == 0x00 && len == 5) {
+                int m = (d[3] << 8) | d[4];
+                if (m == 0xFFFF) m = 0;
+              if (m > 0 && m != id(delka_min)) id(delka_min) = m;
+              // zachycený odpočet po 1 min mimo nastavování => stroj suší, i když se zpráva o startu ztratila
+              if (id(posl_min) > 0 && m == id(posl_min) - 1 && millis() - id(nastaveni_ms) > 5000 &&
+                  id(stav_kod) != 0x02 && id(stav_kod) != 0x08) {
+                id(stav_kod) = 0x02;
+                id(stav).publish_state("Suší");
+                if (id(faze).state == "-" || id(faze).state == "Hotovo") id(faze).publish_state("Sušení");
+                if (id(dvirka).state) id(dvirka).publish_state(false);
+              }
+              id(posl_min) = m;
+                if (!id(zbyva).has_state() || id(zbyva).state != m) id(zbyva).publish_state(m);
+                if (id(stav_kod) == 0x02 || id(stav_kod) == 0x04) {
+                  if (m > id(celkem_min)) id(celkem_min) = m;
+                  if (id(celkem_min) > 0) {
+                    int p = 100 - (m * 100) / id(celkem_min);
+                    if (!id(hotovo_proc).has_state() || id(hotovo_proc).state != p) id(hotovo_proc).publish_state(p);
+                  }
+                }
+              } else if (d[2] == 0x01 && len == 5) {
+              // odpočet do odloženého startu, jednotka 10 s, posílá se každou minutu
+              uint32_t sec = ((d[3] << 8) | d[4]) * 10;
+              auto now = id(hatime).now();
+              if (now.is_valid()) {
+                uint32_t ts = now.timestamp + sec;
+                if (id(spusteni_ts) == 0 || (ts > id(spusteni_ts) ? ts - id(spusteni_ts) : id(spusteni_ts) - ts) > 15) {
+                  id(spusteni_ts) = ts;
+                  ESPTime t = ESPTime::from_epoch_local(ts);
+                  // dnes -> "11:10", jiný den -> "22.12. 03:10"
+                  std::string txt = (t.day_of_month == now.day_of_month) ? t.strftime("%H:%M") : t.strftime("%d.%m. %H:%M");
+                  id(spusteni).publish_state(txt);
+                }
+              }
+              if (id(stav_kod) != 0x08) {  // např. po restartu ESP uprostřed odpočtu
+                id(stav_kod) = 0x08;
+                if (id(stav).state != "Odložený start") id(stav).publish_state("Odložený start");
+              }
+              id(prepocti_konec).execute();
+            } else if (d[2] == 0x04 && len == 6) {
+                float kg = d[5] / 10.0f;
+                if (!id(naplne).has_state() || id(naplne).state != kg) id(naplne).publish_state(kg);
+              }
+              return;
+            }
+          };
+          auto &b = id(rx);
+          uint8_t c;
+          while (id(macs).available()) {
+            if (!id(macs).read_byte(&c)) break;
+            id(bajtu)++;
+            b.push_back(c);
+          }
+          // hledání platných rámců: C9 dst src len data… xor (XOR všech = 0)
+          while (b.size() >= 5) {
+            if (b[0] != 0xC9) { b.erase(b.begin()); continue; }
+            size_t n = 5 + b[3];
+            if (b[3] > 40) { b.erase(b.begin()); continue; }
+            if (b.size() < n) break;
+            uint8_t x = 0;
+            for (size_t i = 0; i < n; i++) x ^= b[i];
+            if (x != 0) { b.erase(b.begin()); continue; }
+            std::vector<uint8_t> f(b.begin(), b.begin() + n);
+            b.erase(b.begin(), b.begin() + n);
+            zpracuj(f);
+          }
+          if (b.size() > 300) b.clear();
+  - interval: 2s
+    then:
+      - lambda: |-
+          // žádné rámce (ani heartbeat) > 10 s => sušička vypnutá
+          if (millis() - id(posledni_ms) > 10000) {
+            if (id(stav).state != "Vypnuto") id(stav).publish_state("Vypnuto");
+            if (id(faze).state != "-") id(faze).publish_state("-");
+            if (!id(zbyva).has_state() || id(zbyva).state != 0) id(zbyva).publish_state(0);
+            if (id(dvirka).state) id(dvirka).publish_state(false);
+            id(stav_kod) = -1; id(celkem_min) = 0;
+          } else if (!id(stav).has_state() || id(stav).state == "Vypnuto") {
+            // ESP naběhne spolu se sušičkou -> po zapnutí je výběr programu
+            id(stav).publish_state("Výběr programu");
+            if (!id(chyba).has_state()) id(chyba).publish_state("Žádná");
+            // po restartu ESP obnovit poslední známé nastavení programu (vložením rámce do přijímacího bufferu)
+            uint32_t n = id(nast_ulozene);
+            if (!id(program).has_state() && (n >> 24) != 0) {
+              uint8_t fr[16] = {0xC9, 0x22, 0x2A, 0x0B, 0x50, 0x03, (uint8_t) (n & 0xFF), 0x00, (uint8_t) ((n >> 8) & 0xFF),
+                                (uint8_t) ((n >> 16) & 0xFF), 0x00, 0x00, 0x80, (uint8_t) (n >> 24), 0x00, 0x00};
+              uint8_t x = 0; for (int i = 0; i < 15; i++) x ^= fr[i]; fr[15] = x;
+              for (int i = 0; i < 16; i++) id(rx).push_back(fr[i]);
+            }
+            if (!id(vystraha).has_state()) id(vystraha).publish_state("Žádná");
+            id(faze).publish_state("-");
+            id(dvirka).publish_state(false);
+            if (!id(hotovo_proc).has_state()) id(hotovo_proc).publish_state(0);
+          }
+
+text_sensor:
+  - platform: template
+    name: "Spuštění v"
+    id: spusteni
+    icon: mdi:clock-start
+    update_interval: never
+  - platform: template
+    name: "Konec v"
+    id: konec
+    icon: mdi:clock-end
+    update_interval: never
+  - platform: template
+    name: "Zbývá čas"
+    id: zbyva_text
+    icon: mdi:timer-sand
+    update_interval: never
+  - platform: template
+    name: "Stav"
+    id: stav
+    icon: mdi:tumble-dryer
+    update_interval: never
+  - platform: template
+    name: "Fáze"
+    id: faze
+    icon: mdi:progress-wrench
+    update_interval: never
+  - platform: template
+    name: "Program"
+    id: program
+    icon: mdi:tumble-dryer
+    update_interval: never
+  - platform: template
+    name: "Stupeň sušení"
+    id: stupen
+    icon: mdi:water-percent
+    update_interval: never
+  - platform: template
+    name: "Proti pomačkání"
+    id: pomackani
+    icon: mdi:tshirt-crew
+    update_interval: never
+  - platform: template
+    name: "Odložený start"
+    id: odlozeny
+    icon: mdi:timer-play-outline
+    update_interval: never
+  - platform: template
+    name: "Dosažená suchost"
+    id: suchost
+    icon: mdi:water-percent-alert
+    update_interval: never
+  - platform: template
+    name: "Výstraha"
+    id: vystraha
+    icon: mdi:alert-circle-outline
+    update_interval: never
+  - platform: template
+    name: "Chyba"
+    id: chyba
+    icon: mdi:alert-octagon
+    update_interval: never
+  - platform: template
+    name: "Chyba (surová data)"
+    id: chyba_raw
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: "Neznámá zpráva (surová data)"
+    id: neznama
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: "Nastavení (surová data)"
+    id: nastaveni_raw
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: "Stav (surová data)"
+    id: stav_raw
+    entity_category: diagnostic
+    update_interval: never
+
+binary_sensor:
+  - platform: template
+    name: "Citlivý"
+    id: citlivy
+    icon: mdi:feather
+  - platform: template
+    name: "Velmi jemné"
+    id: velmi_jemne
+    icon: mdi:feather
+  - platform: template
+    name: "Vylít nádobku"
+    id: nadobka
+    icon: mdi:cup-water
+  - platform: template
+    name: "Dvířka otevřená"
+    id: dvirka
+    device_class: door
+  - platform: template
+    name: "Linka MACS OK"
+    entity_category: diagnostic
+    device_class: connectivity
+    lambda: "return (millis() - id(posledni_ms)) < 10000;"
+
+sensor:
+  - platform: template
+    name: "Zbývá"
+    id: zbyva
+    unit_of_measurement: min
+    icon: mdi:timer-sand
+    accuracy_decimals: 0
+    update_interval: never
+    on_value:
+      - lambda: |-
+          int m = (int) x; char t[16];
+          if (m >= 60) snprintf(t, sizeof(t), "%d:%02d h", m / 60, m % 60);
+          else snprintf(t, sizeof(t), "%d min", m);
+          if (id(zbyva_text).state != t) id(zbyva_text).publish_state(t);
+          id(prepocti_konec).execute();
+  - platform: template
+    name: "Hotovo"
+    id: hotovo_proc
+    unit_of_measurement: "%"
+    icon: mdi:progress-clock
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: template
+    name: "Max. náplň"
+    id: naplne
+    unit_of_measurement: kg
+    icon: mdi:weight-kilogram
+    accuracy_decimals: 1
+    update_interval: never
+  - platform: template
+    name: "Bajtů za minutu"
+    entity_category: diagnostic
+    update_interval: 60s
+    accuracy_decimals: 0
+    lambda: |-
+      uint32_t d = id(bajtu) - id(bajtu_min); id(bajtu_min) = id(bajtu); return d;
+  - platform: wifi_signal
+    name: "WiFi signál"
+    update_interval: 120s
+  - platform: uptime
+    name: "Doba běhu"
+    entity_category: diagnostic
+
+status_led:
+  pin: { number: GPIO2, inverted: true }
