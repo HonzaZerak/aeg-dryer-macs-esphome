@@ -16,7 +16,6 @@ Other Electrolux/AEG dryers with an EDR16 board and the same MACS connector will
 * **Door open** (verified), **water container full – dryer stopped**, **clean filter / condenser** reminders, error/warning
 * Bus OK, bytes/frames per minute (diagnostics)
 
-_Entity names are in Czech in the YAML – rename them as you like._
 
 ![wiring](docs/wiring.png)
 
@@ -65,7 +64,7 @@ No Wi-Fi port on your dryer? Use a USB charger – but remember the whole ESP is
 put it in an insulated box and never connect that USB cable to a PC.
 
 ![Entities in Home Assistant](docs/ha-entities.png)
-*What you get in Home Assistant – real entities from my installation (entity names in Czech).*
+*What you get in Home Assistant – real entities and values from my installation.*
 
 ## Protocol
 * 9600 **8E1, inverted**, frame `C9 <dest> <src> <len> <data…> <XOR of all bytes>`, ACK `98 xx xx`, heartbeat `5F 03` every 3 s
@@ -74,7 +73,7 @@ put it in an insulated box and never connect that USB cable to a PC.
   cleaning bits 01 filter / 02 condenser / 04 container
 * `56 03 00 HH LL` remaining minutes · `56 03 01 HH LL` delayed start ×10 s · `56 03 04 00 00 [kg×10]` max. load
 * `50 03 …` program settings from the panel
-* Full notes (Czech): [docs/PROTOCOL_cs.md](docs/PROTOCOL_cs.md). Credits/inspiration: agocsdaniel/esphome_electrolux_macs.
+* Full protocol notes: [docs/PROTOCOL.md](docs/PROTOCOL.md). Credits/inspiration: agocsdaniel/esphome_electrolux_macs.
 
 ## Code
 The complete ESPHome firmware is in **[`aeg-dryer-macs.yaml`](aeg-dryer-macs.yaml)**.
@@ -114,8 +113,3 @@ The complete ESPHome firmware is in **[`aeg-dryer-macs.yaml`](aeg-dryer-macs.yam
 ## License
 
 MIT – see [LICENSE](LICENSE).
-
----
-### 🇨🇿 Česky
-Odposlech sběrnice MACS kondenzační sušičky AEG T6DBG28SC (EDR16) – stav, fáze, program, zbývající čas, dvířka, plná nádobka.
-Napájení ESP z prázdného konektoru Wi-Fi modulu. Pozor: GND sušičky = nulák, pracovat jen s vytaženou zástrčkou!
