@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="860" font-family="DejaVu Sans, Arial" font-size="20">
+<rect width="1400" height="860" fill="#fff"/>
+<text x="700" y="44" text-anchor="middle" font-size="30" font-weight="bold">AEG T6DBG28SC dryer → NodeMCU (read-only MACS sniffer)</text>
+<text x="700" y="76" text-anchor="middle" font-size="18" fill="#555">DATA from the MACS bus (5 V) through a 10k / 20k divider (≈ 3.3 V) · power from the empty Wi-Fi (NIU) port</text>
+
+<rect x="40" y="110" width="360" height="340" rx="14" fill="#f3f4f6" stroke="#333" stroke-width="3"/>
+<text x="220" y="145" text-anchor="middle" font-size="22" font-weight="bold">MACS connector</text>
+<text x="220" y="168" text-anchor="middle" font-size="15" fill="#555">panel ↔ main board, 6 positions, from the left</text>
+<g font-size="18">
+<rect x="60" y="190" width="34" height="30" fill="#ddd" stroke="#333"/><text x="77" y="212" text-anchor="middle" font-weight="bold">1</text><text x="106" y="212" fill="#c00">14.6 V – never</text>
+<rect x="60" y="230" width="34" height="30" fill="#ddd" stroke="#333"/><text x="77" y="252" text-anchor="middle" font-weight="bold">2</text><text x="106" y="252" fill="#c00">5 V – do not connect</text>
+<rect x="60" y="270" width="34" height="30" fill="#ffd23f" stroke="#333"/><text x="77" y="292" text-anchor="middle" font-weight="bold">3</text><text x="106" y="292" font-weight="bold">DATA (9600 8E1, inverted)</text>
+<rect x="60" y="310" width="34" height="30" fill="#ddd" stroke="#333"/><text x="77" y="332" text-anchor="middle" font-weight="bold">4</text><text x="106" y="332" font-weight="bold">GND</text>
+<rect x="60" y="350" width="34" height="30" fill="#fff" stroke="#999"/><text x="77" y="372" text-anchor="middle" fill="#999">5</text><text x="106" y="372" fill="#999">empty (key)</text>
+<rect x="60" y="390" width="34" height="30" fill="#ddd" stroke="#333"/><text x="77" y="412" text-anchor="middle" font-weight="bold">6</text><text x="106" y="412" fill="#c00">9 V – never</text>
+</g>
+
+<rect x="40" y="490" width="360" height="230" rx="14" fill="#f3f4f6" stroke="#333" stroke-width="3"/>
+<text x="220" y="525" text-anchor="middle" font-size="22" font-weight="bold">Wi-Fi (NIU) port</text>
+<text x="220" y="548" text-anchor="middle" font-size="15" fill="#555">empty 4-pin socket on the panel board</text>
+<g font-size="18">
+<rect x="60" y="570" width="34" height="30" fill="#222"/><text x="77" y="592" text-anchor="middle" font-weight="bold" fill="#fff">1</text><text x="106" y="592" font-weight="bold">GND</text>
+<rect x="60" y="610" width="34" height="30" fill="#d00"/><text x="77" y="632" text-anchor="middle" font-weight="bold" fill="#fff">2</text><text x="106" y="632" font-weight="bold">+5 V (max ~400 mA)</text>
+<rect x="60" y="650" width="34" height="30" fill="#ddd" stroke="#333"/><text x="77" y="672" text-anchor="middle">3</text><text x="106" y="672" fill="#777">RX – not used</text>
+<rect x="60" y="690" width="34" height="26" fill="#ddd" stroke="#333"/><text x="77" y="710" text-anchor="middle">4</text><text x="106" y="710" fill="#777">TX – not used</text>
+</g>
+
+<!-- divider -->
+<rect x="520" y="270" width="80" height="34" fill="#e8c9a0" stroke="#333" stroke-width="2"/><text x="560" y="294" text-anchor="middle" font-weight="bold">10k</text>
+<circle cx="700" cy="287" r="7" fill="#000"/>
+<rect x="683" y="330" width="34" height="70" fill="#e8c9a0" stroke="#333" stroke-width="2"/><text x="730" y="372" font-weight="bold">10k</text>
+<rect x="683" y="420" width="34" height="70" fill="#e8c9a0" stroke="#333" stroke-width="2"/><text x="730" y="462" font-weight="bold">10k</text>
+<text x="640" y="262" font-size="15" fill="#555">≈ 3.3 V</text>
+
+<!-- NodeMCU -->
+<rect x="1000" y="160" width="330" height="560" rx="14" fill="#1b2838" stroke="#000" stroke-width="3"/>
+<text x="1165" y="200" text-anchor="middle" fill="#fff" font-size="26" font-weight="bold">NodeMCU</text>
+<g font-weight="bold">
+<rect x="1000" y="272" width="70" height="30" fill="#ffd23f"/><text x="1035" y="294" text-anchor="middle">D7</text><text x="1082" y="294" fill="#fff" font-weight="normal" font-size="16">GPIO13 – UART RX</text>
+<rect x="1000" y="535" width="70" height="30" fill="#ffd23f"/><text x="1035" y="557" text-anchor="middle">G</text>
+<rect x="1000" y="610" width="70" height="30" fill="#ffd23f"/><text x="1035" y="632" text-anchor="middle">VIN</text><text x="1082" y="632" fill="#fff" font-weight="normal" font-size="16">5 V in</text>
+</g>
+<rect x="1135" y="720" width="60" height="40" rx="6" fill="#bbb" stroke="#333"/><text x="1165" y="746" text-anchor="middle" font-size="15">USB</text>
+<text x="1165" y="790" text-anchor="middle" font-size="16" fill="#c00" font-weight="bold">USB NOT connected while</text>
+<text x="1165" y="812" text-anchor="middle" font-size="16" fill="#c00" font-weight="bold">powered from the dryer!</text>
+
+<g fill="none" stroke-width="5">
+<path d="M400 285 H520" stroke="#e6a800"/>
+<path d="M600 287 H1000" stroke="#e6a800"/>
+<path d="M700 287 V330" stroke="#333" stroke-width="3"/>
+<path d="M700 400 V420" stroke="#333" stroke-width="3"/>
+<path d="M700 490 V550" stroke="#222"/>
+<path d="M400 325 H460 V550 H1000" stroke="#222"/>
+<path d="M400 585 H460 V550" stroke="#222"/>
+<path d="M400 625 H900 V625 H1000" stroke="#d00"/>
+</g>
+<circle cx="460" cy="550" r="7" fill="#222"/><circle cx="700" cy="550" r="7" fill="#222"/>
+<text x="760" y="540" font-size="15">GND (= dryer neutral!)</text>
+<text x="560" y="615" font-size="15" fill="#d00">+5 V</text>
+
+<rect x="440" y="660" width="520" height="180" rx="12" fill="#fff0f0" stroke="#c00" stroke-width="2"/>
+<text x="460" y="692" font-size="18" font-weight="bold" fill="#c00">⚠ Safety</text>
+<text x="460" y="720" font-size="16">• Dryer GND is tied to mains NEUTRAL – not isolated!</text>
+<text x="460" y="746" font-size="16">• Work only with the plug pulled out of the socket.</text>
+<text x="460" y="772" font-size="16">• Never connect the ESP to a PC while it is in the dryer.</text>
+<text x="460" y="798" font-size="16">• Flash the first firmware on the bench, then OTA.</text>
+<text x="460" y="824" font-size="16">• The ESP only listens – nothing is sent to the dryer.</text>
+</svg>
