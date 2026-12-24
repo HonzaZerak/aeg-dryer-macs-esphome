@@ -73,6 +73,8 @@ put it in an insulated box and never connect that USB cable to a PC.
   cleaning bits 01 filter / 02 condenser / 04 container
 * `56 03 00 HH LL` remaining minutes · `56 03 01 HH LL` delayed start ×10 s · `56 03 04 00 00 [kg×10]` max. load
 * `50 03 …` program settings from the panel
+* **Not verified yet:** error codes (message 0x57 was never captured on this dryer – the meaning comes from Electrolux
+  washer notes), program 0A "Sportswear" and option bits 08 / 80. Everything else was verified on the real dryer.
 * Full protocol notes: [docs/PROTOCOL.md](docs/PROTOCOL.md). Credits/inspiration: agocsdaniel/esphome_electrolux_macs.
 
 ## Code
@@ -84,6 +86,52 @@ The complete ESPHome firmware is in **[`aeg-dryer-macs.yaml`](aeg-dryer-macs.yam
    (only the ones the YAML uses – look for `!secret`).
 3. Adjust the pins / sensor addresses marked in the comments, then **Install** (first time over USB, later over Wi-Fi).
 4. Home Assistant discovers the device automatically (ESPHome integration).
+
+## Home Assistant examples
+Notify when drying is finished and when the water container is full:
+```yaml
+automation:
+  - alias: "Dryer finished"
+    triggers:
+      - trigger: state
+        entity_id: sensor.aeg_dryer_state
+        to: "Finished"
+    actions:
+      - action: notify.mobile_app_your_phone
+        data:
+          title: "Dryer"
+          message: "Drying is finished"
+  - alias: "Dryer – empty the water container"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.aeg_dryer_empty_water_container
+        to: "on"
+    actions:
+      - action: notify.mobile_app_your_phone
+        data:
+          title: "Dryer"
+          message: "Empty the water container"
+```
+Dashboard card:
+```yaml
+type: entities
+title: Dryer
+entities:
+  - sensor.aeg_dryer_state
+  - sensor.aeg_dryer_phase
+  - sensor.aeg_dryer_program
+  - sensor.aeg_dryer_remaining_time
+  - sensor.aeg_dryer_ends_at
+  - sensor.aeg_dryer_progress
+  - binary_sensor.aeg_dryer_door_open
+  - binary_sensor.aeg_dryer_empty_water_container
+  - sensor.aeg_dryer_warning
+```
+
+## Troubleshooting
+* **"MACS bus OK" off** – check the DATA wire (position 3) and the divider; with the dryer on you should see > 1000 bytes/min.
+* **State stays "Off"** – the ESP sees no heartbeat; the dryer may be in standby or the data wire is on the wrong position.
+* **ESP reboots when the dryer starts** – power it from the Wi-Fi module port (5 V), not from a weak USB charger next to the motor.
 
 ## ⚠️ Safety & disclaimer
 
