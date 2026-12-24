@@ -9,7 +9,7 @@
 #   Poz. 1, 2, 6 NIKDY nepřipojovat.
 #
 # Protokol (rozluštěno 21.12.2026): 9600 8E1, invertovaně, rámec C9 <cíl> <zdroj> <délka> <data…> <XOR všech bajtů>
-#   adresy: 0x22 hlavní deska, 0x2A panel, 0x30 motor/kompresor
+#   adresy: 0x22 hlavní deska, 0x2A panel, 0x30 motor / topení
 #   panel -> deska  50 03 [stupeň] 00 [volby] [pomačkání] 00 [odložený start × 30 min] 80 [program] 00
 #   deska -> panel  52 03 [stav] [?] 00 [fáze] 00 00 [příznaky, bit 02 = dvířka] 40 00
 #   deska -> panel  56 03 00 [min hi] [min lo]   = zbývající čas (FFFF = nic)
